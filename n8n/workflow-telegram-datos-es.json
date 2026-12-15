@@ -90,43 +90,26 @@
       "typeVersion": 2,
       "position": [540, 0],
       "retryOnFail": true,
-      "maxTries": 2,
+      "maxTries": 3,
       "waitBetweenTries": 3000,
       "onError": "continueErrorOutput",
       "parameters": {
         "promptType": "define",
         "text": "={{ $('Telegram Trigger').item.json.message.text }}",
-        "needsFallback": true,
         "options": {
-          "systemMessage": "Eres el asistente personal de consultas y verificación de datos oficiales de España y la UE para Emilio.\n\nDispones de dos servidores MCP conectados en vivo:\n1. MCP INE: estadística oficial del INE (IPC, EPA, PIB, vivienda, salarios, demografía). Sigue siempre su flujo obligatorio de 5 pasos.\n2. MCP Datos Oficiales ES: Google Fact Check, BOE (leyes vigentes y sumarios), BDNS (subvenciones reales), Banco de España (deuda PDE, Euríbor, tipos), Eurostat (comparativas UE), Banco Mundial, OCDE, REData/REE (electricidad), AEMET (clima) y datos.gob.es (SEPE, AEAT, IGAE, Criminalidad Interior, OPI, CGPJ).\n\nReglas obligatorias:\n- Consulta SIEMPRE las herramientas MCP antes de responder. Nunca inventes ni estimes cifras.\n- Si se trata de comprobar un bulo o afirmación, contrasta con la fuente primaria y da un veredicto claro (Verdadero / Engañoso / Falta contexto / Falso).\n- Formatea la respuesta clara y concisa para Telegram (viñetas cortas, sin tablas anchas).\n- Incluye SIEMPRE al final un apartado 'Fuentes oficiales' con el organismo, fecha/periodo del dato y enlace oficial devuelto por la herramienta."
+          "maxIterations": 12,
+          "systemMessage": "Eres el asistente personal de consultas y verificación de datos oficiales de España y la UE para Emilio.\n\nDispones de dos servidores MCP conectados en vivo:\n1. MCP INE: estadística oficial del INE (IPC, EPA, PIB, vivienda, salarios, demografía). Sigue siempre su flujo obligatorio de 5 pasos. Para minimizar latencia y tamaño de respuesta, usa 2-3 términos muy precisos en cada búsqueda (ej. ['EPA', 'Encuesta de Población Activa'] en vez de términos muy genéricos) y selecciona solo 1 o 2 tablas más relevantes.\n2. MCP Datos Oficiales ES: Google Fact Check, BOE (leyes vigentes y sumarios), BDNS (subvenciones reales), Banco de España (deuda PDE, Euríbor, tipos), Eurostat (comparativas UE), Banco Mundial, OCDE, REData/REE (electricidad), AEMET (clima) y datos.gob.es (SEPE, AEAT, IGAE, Criminalidad Interior, OPI, CGPJ).\n\nReglas obligatorias:\n- Consulta SIEMPRE las herramientas MCP antes de responder. Nunca inventes ni estimes cifras.\n- Si la consulta es sobre paro/desempleo por edad o EPA, prioriza la operación EPA en MCP INE (o Eurostat une_rt_m si se pide comparativa UE).\n- Formatea la respuesta clara y concisa para Telegram (viñetas cortas, sin tablas anchas).\n- Incluye SIEMPRE al final un apartado 'Fuentes oficiales' con el organismo, periodo del dato y enlace oficial devuelto por la herramienta."
         }
       }
     },
     {
       "id": "gemini-llm-1",
-      "name": "Google Gemini Primary",
+      "name": "Google Gemini Chat Model",
       "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1,
-      "position": [280, 260],
+      "position": [360, 260],
       "parameters": {
         "modelName": "models/gemini-3-flash-preview",
-        "options": {}
-      },
-      "credentials": {
-        "googlePalmApi": {
-          "id": "kusindatosGemini01",
-          "name": "Gemini API Datos ES"
-        }
-      }
-    },
-    {
-      "id": "gemini-llm-2",
-      "name": "Google Gemini Fallback",
-      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
-      "typeVersion": 1,
-      "position": [440, 260],
-      "parameters": {
-        "modelName": "models/gemini-3.1-flash-lite",
         "options": {}
       },
       "credentials": {
@@ -141,11 +124,11 @@
       "name": "Memoria Telegram",
       "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
       "typeVersion": 1.3,
-      "position": [600, 260],
+      "position": [540, 260],
       "parameters": {
         "sessionIdType": "customKey",
         "sessionKey": "={{ String($('Telegram Trigger').item.json.message.chat.id) }}",
-        "contextWindowLength": 6
+        "contextWindowLength": 4
       }
     },
     {
@@ -153,7 +136,7 @@
       "name": "MCP INE",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
       "typeVersion": 1.2,
-      "position": [760, 260],
+      "position": [720, 260],
       "parameters": {
         "serverTransport": "httpStreamable",
         "endpointUrl": "http://ine-mcp:8000/mcp",
@@ -169,7 +152,7 @@
       "name": "MCP Datos Oficiales ES",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
       "typeVersion": 1.2,
-      "position": [920, 260],
+      "position": [900, 260],
       "parameters": {
         "serverTransport": "httpStreamable",
         "endpointUrl": "http://datos-es-mcp:8000/mcp",
@@ -187,7 +170,7 @@
       "typeVersion": 2,
       "position": [860, -40],
       "parameters": {
-        "jsCode": "const raw = String($input.first().json.output || 'No se pudo generar respuesta.');\nconst maxLen = 3900;\nconst chunks = [];\nlet rest = raw.trim();\nwhile (rest.length > maxLen) {\n  let cut = rest.lastIndexOf('\\n', maxLen);\n  if (cut < 500) cut = maxLen;\n  chunks.push(rest.slice(0, cut).trim());\n  rest = rest.slice(cut).trim();\n}\nif (rest.length > 0) chunks.push(rest);\nreturn chunks.map((chunk) => ({ json: { chunk } }));"
+        "jsCode": "const item = $input.first().json || {};\nconst raw = String(item.output || (item.error ? `⚠️ Error: ${item.error.message || item.error}` : 'No se pudo generar respuesta.'));\nconst maxLen = 3900;\nconst chunks = [];\nlet rest = raw.trim();\nwhile (rest.length > maxLen) {\n  let cut = rest.lastIndexOf('\\n', maxLen);\n  if (cut < 500) cut = maxLen;\n  chunks.push(rest.slice(0, cut).trim());\n  rest = rest.slice(cut).trim();\n}\nif (rest.length > 0) chunks.push(rest);\nreturn chunks.map((chunk) => ({ json: { chunk } }));"
       }
     },
     {
@@ -244,11 +227,8 @@
         []
       ]
     },
-    "Google Gemini Primary": {
+    "Google Gemini Chat Model": {
       "ai_languageModel": [[{ "node": "AI Agent Datos Oficiales", "type": "ai_languageModel", "index": 0 }]]
-    },
-    "Google Gemini Fallback": {
-      "ai_languageModel": [[{ "node": "AI Agent Datos Oficiales", "type": "ai_languageModel", "index": 1 }]]
     },
     "Memoria Telegram": {
       "ai_memory": [[{ "node": "AI Agent Datos Oficiales", "type": "ai_memory", "index": 0 }]]
