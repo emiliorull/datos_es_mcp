@@ -90,12 +90,13 @@
       "typeVersion": 2,
       "position": [540, 0],
       "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 4000,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
       "onError": "continueErrorOutput",
       "parameters": {
         "promptType": "define",
         "text": "={{ $('Telegram Trigger').item.json.message.text }}",
+        "needsFallback": true,
         "options": {
           "systemMessage": "Eres el asistente personal de consultas y verificación de datos oficiales de España y la UE para Emilio.\n\nDispones de dos servidores MCP conectados en vivo:\n1. MCP INE: estadística oficial del INE (IPC, EPA, PIB, vivienda, salarios, demografía). Sigue siempre su flujo obligatorio de 5 pasos.\n2. MCP Datos Oficiales ES: Google Fact Check, BOE (leyes vigentes y sumarios), BDNS (subvenciones reales), Banco de España (deuda PDE, Euríbor, tipos), Eurostat (comparativas UE), Banco Mundial, OCDE, REData/REE (electricidad), AEMET (clima) y datos.gob.es (SEPE, AEAT, IGAE, Criminalidad Interior, OPI, CGPJ).\n\nReglas obligatorias:\n- Consulta SIEMPRE las herramientas MCP antes de responder. Nunca inventes ni estimes cifras.\n- Si se trata de comprobar un bulo o afirmación, contrasta con la fuente primaria y da un veredicto claro (Verdadero / Engañoso / Falta contexto / Falso).\n- Formatea la respuesta clara y concisa para Telegram (viñetas cortas, sin tablas anchas).\n- Incluye SIEMPRE al final un apartado 'Fuentes oficiales' con el organismo, fecha/periodo del dato y enlace oficial devuelto por la herramienta."
         }
@@ -103,12 +104,29 @@
     },
     {
       "id": "gemini-llm-1",
-      "name": "Google Gemini Chat Model",
+      "name": "Google Gemini Primary",
       "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1,
-      "position": [360, 260],
+      "position": [280, 260],
       "parameters": {
-        "modelName": "models/gemini-3.5-flash-lite",
+        "modelName": "models/gemini-3-flash-preview",
+        "options": {}
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "kusindatosGemini01",
+          "name": "Gemini API Datos ES"
+        }
+      }
+    },
+    {
+      "id": "gemini-llm-2",
+      "name": "Google Gemini Fallback",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [440, 260],
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
         "options": {}
       },
       "credentials": {
@@ -123,7 +141,7 @@
       "name": "Memoria Telegram",
       "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
       "typeVersion": 1.3,
-      "position": [520, 260],
+      "position": [600, 260],
       "parameters": {
         "sessionIdType": "customKey",
         "sessionKey": "={{ String($('Telegram Trigger').item.json.message.chat.id) }}",
@@ -135,7 +153,7 @@
       "name": "MCP INE",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
       "typeVersion": 1.2,
-      "position": [680, 260],
+      "position": [760, 260],
       "parameters": {
         "serverTransport": "httpStreamable",
         "endpointUrl": "http://ine-mcp:8000/mcp",
@@ -151,7 +169,7 @@
       "name": "MCP Datos Oficiales ES",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
       "typeVersion": 1.2,
-      "position": [860, 260],
+      "position": [920, 260],
       "parameters": {
         "serverTransport": "httpStreamable",
         "endpointUrl": "http://datos-es-mcp:8000/mcp",
@@ -226,8 +244,11 @@
         []
       ]
     },
-    "Google Gemini Chat Model": {
+    "Google Gemini Primary": {
       "ai_languageModel": [[{ "node": "AI Agent Datos Oficiales", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Google Gemini Fallback": {
+      "ai_languageModel": [[{ "node": "AI Agent Datos Oficiales", "type": "ai_languageModel", "index": 1 }]]
     },
     "Memoria Telegram": {
       "ai_memory": [[{ "node": "AI Agent Datos Oficiales", "type": "ai_memory", "index": 0 }]]
