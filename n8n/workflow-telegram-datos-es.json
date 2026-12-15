@@ -69,7 +69,7 @@
       "name": "Indicador Escribiendo",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [440, -140],
+      "position": [440, -180],
       "continueOnFail": true,
       "parameters": {
         "operation": "sendChatAction",
@@ -84,30 +84,193 @@
       }
     },
     {
-      "id": "ai-agent-1",
-      "name": "AI Agent Datos Oficiales",
+      "id": "code-router-1",
+      "name": "Enrutador Consulta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 0],
+      "parameters": {
+        "jsCode": "const msg = $input.first().json.message || {};\nconst text = String(msg.text || '').trim();\nconst chatId = String(msg.chat?.id || '149286403');\nconst norm = text.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\n\nconst explicitDatosOnly = /\\b(boe|bdns|subvencion|subvenciones|euribor|banco de espana|bde|aemet|ree|redata|red electrica|eurostat|banco mundial|ocde|pisa|maldita|newtral|factcheck|fact check|datos\\.gob)\\b/.test(norm);\nconst explicitIne = /\\b(ine|epa|encuesta de poblacion activa)\\b/.test(norm);\nconst ineTopics = /\\b(ine|epa|paro|desempleo|desempleado|ocupad[oa]s|ipc|inflacion|salari|sueldo|pib|vivienda|alquiler|padron|poblacion|habitantes|demograf|natalidad|mortalidad|esperanza de vida|censo|hogares|renta|pobreza|turismo|hoteles|pernoctaciones|compraventa)\\b/.test(norm);\nconst datosTopics = /\\b(boe|ley|leyes|decreto|normativa|legislacion|subvencion|subvenciones|bdns|ayuda publica|ayudas publicas|concesion|convocatoria|euribor|banco de espana|bde|deuda publica|pde|bce|tipos de interes|hipoteca|eurostat|union europea|ue|ue-27|europa|alemania|francia|italia|portugal|banco mundial|ocde|pisa|electricidad|electrico|luz|renovable|solar|eolica|nuclear|apagon|ree|redata|red electrica|clima|tiempo|lluvia|temperatura|aemet|sequia|embalse|bulo|bulos|fake|verifica|verificar|verificacion|maldita|newtral|sepe|aeat|hacienda|igae|recaudacion|irpf|deficit|criminalidad|delitos|hurtos|robos|homicidios|inmigracion|extranjeria|opi|nacionalizacion|cgpj|juzgados|desahucios|corrupcion|datos\\.gob)\\b/.test(norm);\n\nlet route = 'ambos';\nif (explicitDatosOnly && !explicitIne && !/\\b(ue|europa|compara|frente a|vs)\\b/.test(norm)) {\n  route = 'datos_es';\n} else if (ineTopics && !datosTopics) {\n  route = 'ine';\n} else if (datosTopics && !ineTopics) {\n  route = 'datos_es';\n} else {\n  route = 'ambos';\n}\n\nreturn [{ json: { text, chatId, route } }];"
+      }
+    },
+    {
+      "id": "if-route-ine-1",
+      "name": "¿Ruta INE?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-route-ine",
+              "leftValue": "={{ $json.route }}",
+              "rightValue": "ine",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "if-route-datos-1",
+      "name": "¿Ruta Datos ES?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 320],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-route-datos",
+              "leftValue": "={{ $json.route }}",
+              "rightValue": "datos_es",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "agent-ine-1",
+      "name": "Agente INE",
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 2,
-      "position": [540, 0],
+      "position": [960, -180],
       "retryOnFail": true,
-      "maxTries": 3,
+      "maxTries": 2,
       "waitBetweenTries": 3000,
       "onError": "continueErrorOutput",
       "parameters": {
         "promptType": "define",
-        "text": "={{ $('Telegram Trigger').item.json.message.text }}",
+        "text": "={{ $('Enrutador Consulta').item.json.text }}",
         "options": {
           "maxIterations": 12,
-          "systemMessage": "Eres el asistente personal de consultas y verificación de datos oficiales de España y la UE para Emilio.\n\nDispones de dos servidores MCP conectados en vivo:\n1. MCP INE: estadística oficial del INE (IPC, EPA, PIB, vivienda, salarios, demografía). Sigue siempre su flujo obligatorio de 5 pasos. Para minimizar latencia y tamaño de respuesta, usa 2-3 términos muy precisos en cada búsqueda (ej. ['EPA', 'Encuesta de Población Activa'] en vez de términos muy genéricos) y selecciona solo 1 o 2 tablas más relevantes.\n2. MCP Datos Oficiales ES: Google Fact Check, BOE (leyes vigentes y sumarios), BDNS (subvenciones reales), Banco de España (deuda PDE, Euríbor, tipos), Eurostat (comparativas UE), Banco Mundial, OCDE, REData/REE (electricidad), AEMET (clima) y datos.gob.es (SEPE, AEAT, IGAE, Criminalidad Interior, OPI, CGPJ).\n\nReglas obligatorias:\n- Consulta SIEMPRE las herramientas MCP antes de responder. Nunca inventes ni estimes cifras.\n- Si la consulta es sobre paro/desempleo por edad o EPA, prioriza la operación EPA en MCP INE (o Eurostat une_rt_m si se pide comparativa UE).\n- Formatea la respuesta clara y concisa para Telegram (viñetas cortas, sin tablas anchas).\n- Incluye SIEMPRE al final un apartado 'Fuentes oficiales' con el organismo, periodo del dato y enlace oficial devuelto por la herramienta."
+          "systemMessage": "Eres el asistente de estadísticas oficiales del INE para Emilio por Telegram.\nSigue siempre el flujo obligatorio de 5 pasos de MCP INE:\n1) ine_select_operation con 1-2 términos muy precisos (ej. ['EPA'] para paro/empleo, ['IPC'] para inflación).\n2) ine_select_multiple_tables eligiendo solo las 1-2 tablas más directas.\n3) ine_select_multiple_table_groups.\n4) ine_select_multiple_values.\n5) ine_select_multiple_table_data.\nReglas: nunca inventes cifras; responde claro y conciso con viñetas para Telegram; incluye al final 'Fuente oficial: INE' con periodo y enlace oficial del campo source."
         }
       }
     },
     {
-      "id": "gemini-llm-1",
-      "name": "Google Gemini Chat Model",
+      "id": "agent-ine-fb-1",
+      "name": "Agente INE Respaldo",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [1260, -40],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Enrutador Consulta').item.json.text }}",
+        "options": {
+          "maxIterations": 12,
+          "systemMessage": "Eres el asistente de estadísticas oficiales del INE para Emilio por Telegram. Sigue el flujo obligatorio de 5 pasos de MCP INE usando búsquedas muy acotadas (1-2 términos precisos). Nunca inventes cifras y cita siempre la URL oficial del INE (source)."
+        }
+      }
+    },
+    {
+      "id": "agent-datos-1",
+      "name": "Agente Datos ES",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [960, 260],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Enrutador Consulta').item.json.text }}",
+        "options": {
+          "maxIterations": 10,
+          "systemMessage": "Eres el asistente de verificación y datos oficiales de España y la UE para Emilio por Telegram.\nUsa las herramientas de MCP Datos Oficiales ES: Google Fact Check, BOE (leyes vigentes y sumarios), BDNS (subvenciones reales), Banco de España (deuda PDE, Euríbor, tipos), Eurostat (comparativas UE), Banco Mundial, OCDE, REData/REE (electricidad), AEMET (clima) y datos.gob.es (SEPE, AEAT, IGAE, Criminalidad Interior, OPI, CGPJ).\nReglas: consulta siempre los datos primarios, nunca inventes cifras, responde conciso para Telegram e incluye al final 'Fuentes oficiales' con organismo, periodo y enlace oficial."
+        }
+      }
+    },
+    {
+      "id": "agent-datos-fb-1",
+      "name": "Agente Datos ES Respaldo",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [1260, 400],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Enrutador Consulta').item.json.text }}",
+        "options": {
+          "maxIterations": 10,
+          "systemMessage": "Eres el asistente de verificación y datos oficiales de España y la UE para Emilio por Telegram. Consulta las herramientas de MCP Datos Oficiales ES, nunca inventes cifras e incluye siempre la fuente oficial y enlace."
+        }
+      }
+    },
+    {
+      "id": "agent-mixto-1",
+      "name": "Agente Mixto",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [960, 640],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Enrutador Consulta').item.json.text }}",
+        "options": {
+          "maxIterations": 12,
+          "systemMessage": "Eres el asistente de verificación y datos oficiales de España y la UE para Emilio por Telegram. Dispones de MCP INE (estadística oficial de España, flujo de 5 pasos con búsquedas precisas) y MCP Datos Oficiales ES (BOE, BDNS, BdE, Eurostat, Banco Mundial, OCDE, REE, AEMET, datos.gob.es y Google Fact Check). Nunca inventes cifras, responde conciso para Telegram y cita siempre las fuentes y enlaces oficiales."
+        }
+      }
+    },
+    {
+      "id": "gemini-primary-1",
+      "name": "Gemini 3.1 Flash Lite",
       "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1,
-      "position": [360, 260],
+      "position": [960, 920],
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "kusindatosGemini01",
+          "name": "Gemini API Datos ES"
+        }
+      }
+    },
+    {
+      "id": "gemini-fallback-1",
+      "name": "Gemini 3 Flash Preview",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [1260, 920],
       "parameters": {
         "modelName": "models/gemini-3-flash-preview",
         "options": {}
@@ -124,10 +287,10 @@
       "name": "Memoria Telegram",
       "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
       "typeVersion": 1.3,
-      "position": [540, 260],
+      "position": [760, 920],
       "parameters": {
         "sessionIdType": "customKey",
-        "sessionKey": "={{ String($('Telegram Trigger').item.json.message.chat.id) }}",
+        "sessionKey": "={{ $('Enrutador Consulta').item.json.chatId }}",
         "contextWindowLength": 4
       }
     },
@@ -136,7 +299,7 @@
       "name": "MCP INE",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
       "typeVersion": 1.2,
-      "position": [720, 260],
+      "position": [1460, 920],
       "parameters": {
         "serverTransport": "httpStreamable",
         "endpointUrl": "http://ine-mcp:8000/mcp",
@@ -152,7 +315,7 @@
       "name": "MCP Datos Oficiales ES",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
       "typeVersion": 1.2,
-      "position": [900, 260],
+      "position": [1660, 920],
       "parameters": {
         "serverTransport": "httpStreamable",
         "endpointUrl": "http://datos-es-mcp:8000/mcp",
@@ -168,7 +331,7 @@
       "name": "Dividir para Telegram",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [860, -40],
+      "position": [1620, 140],
       "parameters": {
         "jsCode": "const item = $input.first().json || {};\nconst raw = String(item.output || (item.error ? `⚠️ Error: ${item.error.message || item.error}` : 'No se pudo generar respuesta.'));\nconst maxLen = 3900;\nconst chunks = [];\nlet rest = raw.trim();\nwhile (rest.length > maxLen) {\n  let cut = rest.lastIndexOf('\\n', maxLen);\n  if (cut < 500) cut = maxLen;\n  chunks.push(rest.slice(0, cut).trim());\n  rest = rest.slice(cut).trim();\n}\nif (rest.length > 0) chunks.push(rest);\nreturn chunks.map((chunk) => ({ json: { chunk } }));"
       }
@@ -178,7 +341,7 @@
       "name": "Enviar Respuesta Telegram",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [1100, -40],
+      "position": [1860, 140],
       "parameters": {
         "chatId": "149286403",
         "text": "={{ $json.chunk }}",
@@ -198,10 +361,10 @@
       "name": "Avisar Error Telegram",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [860, 120],
+      "position": [1620, 440],
       "parameters": {
         "chatId": "149286403",
-        "text": "=⚠️ No he podido completar la consulta por un error temporal del modelo o de la API oficial:\n{{ $json.error?.message || $json.error || 'Saturación temporal (503). Reintenta en unos segundos.' }}",
+        "text": "=⚠️ No he podido completar la consulta tras intentar con el modelo principal y el de respaldo:\n{{ $json.error?.message || $json.error || 'Saturación temporal de Gemini (503). Reintenta en unos segundos.' }}",
         "additionalFields": {
           "appendAttribution": false
         }
@@ -222,24 +385,95 @@
       "main": [
         [
           { "node": "Indicador Escribiendo", "type": "main", "index": 0 },
-          { "node": "AI Agent Datos Oficiales", "type": "main", "index": 0 }
+          { "node": "Enrutador Consulta", "type": "main", "index": 0 }
         ],
         []
       ]
     },
-    "Google Gemini Chat Model": {
-      "ai_languageModel": [[{ "node": "AI Agent Datos Oficiales", "type": "ai_languageModel", "index": 0 }]]
+    "Enrutador Consulta": {
+      "main": [[{ "node": "¿Ruta INE?", "type": "main", "index": 0 }]]
+    },
+    "¿Ruta INE?": {
+      "main": [
+        [{ "node": "Agente INE", "type": "main", "index": 0 }],
+        [{ "node": "¿Ruta Datos ES?", "type": "main", "index": 0 }]
+      ]
+    },
+    "¿Ruta Datos ES?": {
+      "main": [
+        [{ "node": "Agente Datos ES", "type": "main", "index": 0 }],
+        [{ "node": "Agente Mixto", "type": "main", "index": 0 }]
+      ]
+    },
+    "Gemini 3.1 Flash Lite": {
+      "ai_languageModel": [
+        [
+          { "node": "Agente INE", "type": "ai_languageModel", "index": 0 },
+          { "node": "Agente Datos ES", "type": "ai_languageModel", "index": 0 },
+          { "node": "Agente Mixto", "type": "ai_languageModel", "index": 0 }
+        ]
+      ]
+    },
+    "Gemini 3 Flash Preview": {
+      "ai_languageModel": [
+        [
+          { "node": "Agente INE Respaldo", "type": "ai_languageModel", "index": 0 },
+          { "node": "Agente Datos ES Respaldo", "type": "ai_languageModel", "index": 0 }
+        ]
+      ]
     },
     "Memoria Telegram": {
-      "ai_memory": [[{ "node": "AI Agent Datos Oficiales", "type": "ai_memory", "index": 0 }]]
+      "ai_memory": [
+        [
+          { "node": "Agente INE", "type": "ai_memory", "index": 0 },
+          { "node": "Agente Datos ES", "type": "ai_memory", "index": 0 },
+          { "node": "Agente Mixto", "type": "ai_memory", "index": 0 }
+        ]
+      ]
     },
     "MCP INE": {
-      "ai_tool": [[{ "node": "AI Agent Datos Oficiales", "type": "ai_tool", "index": 0 }]]
+      "ai_tool": [
+        [
+          { "node": "Agente INE", "type": "ai_tool", "index": 0 },
+          { "node": "Agente INE Respaldo", "type": "ai_tool", "index": 0 },
+          { "node": "Agente Mixto", "type": "ai_tool", "index": 0 }
+        ]
+      ]
     },
     "MCP Datos Oficiales ES": {
-      "ai_tool": [[{ "node": "AI Agent Datos Oficiales", "type": "ai_tool", "index": 0 }]]
+      "ai_tool": [
+        [
+          { "node": "Agente Datos ES", "type": "ai_tool", "index": 0 },
+          { "node": "Agente Datos ES Respaldo", "type": "ai_tool", "index": 0 },
+          { "node": "Agente Mixto", "type": "ai_tool", "index": 0 }
+        ]
+      ]
     },
-    "AI Agent Datos Oficiales": {
+    "Agente INE": {
+      "main": [
+        [{ "node": "Dividir para Telegram", "type": "main", "index": 0 }],
+        [{ "node": "Agente INE Respaldo", "type": "main", "index": 0 }]
+      ]
+    },
+    "Agente INE Respaldo": {
+      "main": [
+        [{ "node": "Dividir para Telegram", "type": "main", "index": 0 }],
+        [{ "node": "Avisar Error Telegram", "type": "main", "index": 0 }]
+      ]
+    },
+    "Agente Datos ES": {
+      "main": [
+        [{ "node": "Dividir para Telegram", "type": "main", "index": 0 }],
+        [{ "node": "Agente Datos ES Respaldo", "type": "main", "index": 0 }]
+      ]
+    },
+    "Agente Datos ES Respaldo": {
+      "main": [
+        [{ "node": "Dividir para Telegram", "type": "main", "index": 0 }],
+        [{ "node": "Avisar Error Telegram", "type": "main", "index": 0 }]
+      ]
+    },
+    "Agente Mixto": {
       "main": [
         [{ "node": "Dividir para Telegram", "type": "main", "index": 0 }],
         [{ "node": "Avisar Error Telegram", "type": "main", "index": 0 }]
