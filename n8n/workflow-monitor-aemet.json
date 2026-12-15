@@ -1,0 +1,136 @@
+{
+  "id": "aemetMonitorWf01",
+  "name": "Monitor Diario Clave API AEMET",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Madrid"
+  },
+  "nodes": [
+    {
+      "id": "sched-aemet-1",
+      "name": "Diario 09:00 Madrid",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "http-aemet-1",
+      "name": "Comprobar /health/aemet",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "parameters": {
+        "method": "GET",
+        "url": "http://datos-es-mcp:8000/health/aemet",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "if-aemet-alert-1",
+      "name": "¿Requiere Alerta?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [480, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-needs-alert",
+              "leftValue": "={{ $json.needs_alert === true || $json.status !== 'ok' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "email-aemet-1",
+      "name": "Enviar Email Alerta AEMET",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [740, -100],
+      "parameters": {
+        "fromEmail": "emiliorull@gmail.com",
+        "toEmail": "emiliorull@gmail.com",
+        "subject": "=⚠️ Alerta API Key AEMET ({{ $json.status || 'error' }})",
+        "emailFormat": "text",
+        "text": "=Hola Emilio,\n\nEl monitor automático de datos-es-mcp ha detectado un aviso con la API Key de AEMET OpenData:\n\n- Estado: {{ $json.status || 'desconocido' }}\n- Mensaje: {{ $json.message || 'Sin respuesta del servicio' }}\n- Días restantes: {{ $json.days_remaining ?? 'N/D' }}\n- Caducidad (UTC): {{ $json.expires_at_utc || 'N/D' }}\n- Comprobación en vivo: {{ $json.live_ok }} ({{ $json.live_detail || '' }})\n\nCómo renovarla en 2 minutos:\n1. Solicita nueva clave gratuita en: https://opendata.aemet.es/centrodedescargas/obtencionAPIKey\n2. Actualiza AEMET_API_KEY en /opt/datos-es-mcp/.env en el Droplet y ejecuta:\n   cd /opt/datos-es-mcp && docker compose up -d --force-recreate\n",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": {
+          "id": "mRSSpwVzW62uNmSD",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "id": "tg-aemet-1",
+      "name": "Enviar Telegram Alerta AEMET",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [740, 100],
+      "parameters": {
+        "chatId": "149286403",
+        "text": "=⚠️ Alerta API Key AEMET ({{ $json.status || 'error' }})\n\n{{ $json.message || 'No se pudo comprobar /health/aemet' }}\nCaducidad UTC: {{ $json.expires_at_utc || 'N/D' }}\nRenovar en: https://opendata.aemet.es/centrodedescargas/obtencionAPIKey",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "kusindatosbotTg01",
+          "name": "Telegram @kusindatosbot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Diario 09:00 Madrid": {
+      "main": [[{ "node": "Comprobar /health/aemet", "type": "main", "index": 0 }]]
+    },
+    "Comprobar /health/aemet": {
+      "main": [[{ "node": "¿Requiere Alerta?", "type": "main", "index": 0 }]]
+    },
+    "¿Requiere Alerta?": {
+      "main": [
+        [
+          { "node": "Enviar Email Alerta AEMET", "type": "main", "index": 0 },
+          { "node": "Enviar Telegram Alerta AEMET", "type": "main", "index": 0 }
+        ],
+        []
+      ]
+    }
+  }
+}
