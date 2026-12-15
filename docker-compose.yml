@@ -1,0 +1,26 @@
+services:
+  datos-es-mcp:
+    build: .
+    container_name: datos-es-mcp
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - MCP_TRANSPORT=http
+      - MCP_HOST=0.0.0.0
+      - MCP_PORT=8000
+    mem_limit: 256m
+    memswap_limit: 512m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - n8n_default
+
+networks:
+  n8n_default:
+    external: true
