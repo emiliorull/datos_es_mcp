@@ -7,7 +7,7 @@ import time
 from datos_es_mcp.cache import TTLCache
 from datos_es_mcp.tools.energia import decode_aemet_jwt_expiry
 from datos_es_mcp.tools.eurostat import flatten_jsonstat
-from datos_es_mcp.tools.ine_atajos import format_ine_period
+from datos_es_mcp.tools.ine_atajos import format_ine_period, matches_series_filter
 
 
 def test_ttl_cache_eviction_and_expiry():
@@ -51,3 +51,9 @@ def test_format_ine_period():
     assert format_ine_period(2026, 21) == "T3 2026"
     assert format_ine_period(2026, 11) == "Noviembre 2026"
     assert format_ine_period(2025, 28) == "Anual 2025"
+
+
+def test_matches_series_filter():
+    assert matches_series_filter("Nacional. General. Índice.", "Nacional General") is True
+    assert matches_series_filter("Andalucía. General. Índice.", "Nacional General") is False
+    assert matches_series_filter("Ambos sexos. De 55 a 59 años.", "50,55,60") is True

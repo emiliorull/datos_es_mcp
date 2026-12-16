@@ -69,21 +69,45 @@ def format_ine_period(anyo: Any, fk_periodo: Any) -> str:
     return f"{anyo} (periodo {fk_periodo})"
 
 
+def matches_series_filter(series_name: str, filtro_texto: str) -> bool:
+    """Match series name with comma-separated OR clauses and space-separated AND tokens.
+
+    Examples:
+    - '50,55,60' -> matches '50' OR '55' OR '60'
+    - 'Nacional General, Nacional Nueva' -> matches ('Nacional' AND 'General') OR ('Nacional' AND 'Nueva')
+    """
+    clauses = [c.strip().lower() for c in filtro_texto.split(",") if c.strip()]
+    if not clauses:
+        return True
+    low = series_name.lower()
+    for clause in clauses:
+        tokens = [tok for tok in clause.split() if tok]
+        if tokens and all(tok in low for tok in tokens):
+            return True
+    return False
+
+
 async def ine_indicador_rapido(
     indicador: str,
     filtro_texto: str = "",
-    ultimos_periodos: int = 2,
-    max_series: int = 25,
+    ultimos_periodos: int = 4,
+    max_series: int = 20,
 ) -> dict[str, Any]:
-    """Atajo oficial de 1 solo paso al INE para indicadores macro frecuentes.
+    """Atajo oficial de 1 solo paso al INE para indicadores macro frecuentes (hasta 80 periodos históricos).
 
     Valores admitidos de `indicador`:
-    - 'epa_paro_edad': Tasa de paro por sexo y grupo de edad (16-19, 20-24, ..., 50-54, 55-59, 60-64, etc.)
+    - 'epa_paro_edad': Tasa de paro por sexo y grupo de edad (16-19, ..., 50-54, 55-59, 60-64, etc.)
     - 'epa_paro_ccaa': Tasa de paro por Comunidad Autónoma, sexo y grupo de edad
     - 'ipc_general': IPC nacional (variación mensual, anual y en lo que va de año)
     - 'ipc_grupos': IPC nacional por grupos ECOICOP (alimentos, vivienda, transporte...)
     - 'pib_trimestral': PIB trimestral de España (CNTR)
     - 'ipv_vivienda': Índice de Precios de Vivienda (general, nueva y segunda mano, nacional y por CCAA)
+
+    Parámetros:
+    - `filtro_texto`: cláusulas separadas por coma (OR); palabras dentro de cada cláusula son AND.
+      Ej.: '50,55,60' o 'Nacional General, Nacional Vivienda nueva'.
+    - `ultimos_periodos`: número de periodos más recientes (1 a 80; ej. 64 trimestres ≈ 16 años 2011-2026).
+    - `max_series`: máximo de series devueltas (se acota automáticamente a 12 si ultimos_periodos > 12).
     """
     key = indicador.strip().lower()
     spec = INE_SHORTCUTS.get(key)
@@ -94,8 +118,9 @@ async def ine_indicador_rapido(
             "indicadores_disponibles": {k: v["titulo"] for k, v in INE_SHORTCUTS.items()},
         }
 
-    nult = max(1, min(ultimos_periodos, 8))
-    max_s = max(1, min(max_series, 60))
+    nult = max(1, min(ultimos_periodos, 80))
+    series_cap = 12 if nult > 12 else 50
+    max_s = max(1, min(max_series, series_cap))
     table_id = spec["table_id"]
     cache_key = f"ine_fast:{table_id}:{nult}"
 
@@ -106,31 +131,23 @@ async def ine_indicador_rapido(
             raw_series, api_url = await fetch_json(
                 f"{INE_DATA_BASE}/{table_id}",
                 params={"nult": nult},
-                timeout=20.0,
+                timeout=25.0,
             )
             CACHE.set(cache_key, raw_series, ttl_seconds=1800)
 
-        # Support comma-separated filter keywords (e.g. "50,55,60" or "Ambos sexos,50")
-        needles = [t.strip().lower() for t in filtro_texto.split(",") if t.strip()]
         rows = []
         for s in raw_series if isinstance(raw_series, list) else []:
             nombre = str(s.get("Nombre") or "").strip()
-            low = nombre.lower()
-            if needles and not any(n in low for n in needles):
+            if not matches_series_filter(nombre, filtro_texto):
                 continue
-            pts = []
+            datos_map: dict[str, Any] = {}
             for p in (s.get("Data") or [])[:nult]:
                 if p.get("Valor") is None:
                     continue
-                pts.append(
-                    {
-                        "periodo": format_ine_period(p.get("Anyo"), p.get("FK_Periodo")),
-                        "valor": p.get("Valor"),
-                    }
-                )
-            if not pts:
+                datos_map[format_ine_period(p.get("Anyo"), p.get("FK_Periodo"))] = p.get("Valor")
+            if not datos_map:
                 continue
-            rows.append({"serie": nombre, "datos": pts})
+            rows.append({"serie": nombre, "datos": datos_map})
             if len(rows) >= max_s:
                 break
 
@@ -144,6 +161,7 @@ async def ine_indicador_rapido(
                 "api_url": api_url,
             },
             "filtro_aplicado": filtro_texto or None,
+            "ultimos_periodos_solicitados": nult,
             "total_series_devueltas": len(rows),
             "series": rows,
         }
