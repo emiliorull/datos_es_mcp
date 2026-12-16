@@ -12,6 +12,7 @@ from .tools.datosgob import datosgob_buscar, datosgob_leer_recurso
 from .tools.energia import aemet_climatologia, aemet_estaciones, check_aemet_key_status, ree_datos
 from .tools.eurostat import eurostat_consultar
 from .tools.factcheck import factcheck_search
+from .tools.ine_atajos import ine_indicador_rapido
 from .tools.intl import oecd_consultar, worldbank_indicador
 
 mcp = MCPServer("datos_es_mcp", instructions=SERVER_INSTRUCTIONS)
@@ -33,6 +34,7 @@ mcp.add_tool(aemet_climatologia, description="Consulta registros climatológicos
 mcp.add_tool(check_aemet_key_status, name="aemet_estado_clave", description="Comprueba si la API Key de AEMET está operativa y cuántos días faltan para su caducidad.")
 mcp.add_tool(datosgob_buscar, description="Busca datasets oficiales en datos.gob.es (SEPE, AEAT, IGAE, Criminalidad Interior, OPI, CGPJ, CCAA y ayuntamientos).")
 mcp.add_tool(datosgob_leer_recurso, description="Descarga y previsualiza/filtra de forma segura un recurso CSV o JSON oficial obtenido en datos.gob.es.")
+mcp.add_tool(ine_indicador_rapido, description="Atajo oficial de 1 solo paso a las tablas más consultadas del INE: epa_paro_edad, epa_paro_ccaa, ipc_general, ipc_grupos, pib_trimestral e ipv_vivienda.")
 
 
 @mcp.custom_route("/health", methods=["GET"])

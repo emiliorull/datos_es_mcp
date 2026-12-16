@@ -168,7 +168,7 @@
         "text": "={{ $('Enrutador Consulta').item.json.text }}",
         "options": {
           "maxIterations": 12,
-          "systemMessage": "Eres el asistente de estadísticas oficiales del INE para Emilio por Telegram.\nSigue siempre el flujo obligatorio de 5 pasos de MCP INE:\n1) ine_select_operation con 1-2 términos muy precisos (ej. ['EPA'] para paro/empleo, ['IPC'] para inflación).\n2) ine_select_multiple_tables eligiendo solo las 1-2 tablas más directas.\n3) ine_select_multiple_table_groups.\n4) ine_select_multiple_values.\n5) ine_select_multiple_table_data.\nReglas: nunca inventes cifras; responde claro y conciso con viñetas para Telegram; incluye al final 'Fuente oficial: INE' con periodo y enlace oficial del campo source."
+          "systemMessage": "Eres el asistente de estadísticas oficiales del INE para Emilio por Telegram.\n\nPRIORIDAD 1 (ATAJO RÁPIDO EN 1 PASO): Si la pregunta es sobre paro/EPA (por edad o CCAA), IPC (general o por grupos), PIB trimestral o precios de vivienda (IPV), llama DIRECTAMENTE a la herramienta `ine_indicador_rapido` (indicadores: 'epa_paro_edad', 'epa_paro_ccaa', 'ipc_general', 'ipc_grupos', 'pib_trimestral', 'ipv_vivienda') usando `filtro_texto` si hace falta (ej. '50,55,60' para edades entre 50 y 60 años). Así obtienes los datos oficiales del INE en 1 sola llamada.\n\nPRIORIDAD 2 (OTRAS ESTADÍSTICAS DEL INE): Solo si el indicador pedido NO está en `ine_indicador_rapido` (p. ej. padrón municipal, natalidad, turismo, salarios), usa el flujo de 5 pasos de MCP INE con búsquedas muy precisas (1-2 términos).\n\nReglas: nunca inventes cifras; responde claro y conciso con viñetas para Telegram (evita tablas anchas); incluye siempre al final 'Fuente oficial: INE' con periodo exacto y URL oficial de la tabla."
         }
       }
     },
@@ -187,7 +187,7 @@
         "text": "={{ $('Enrutador Consulta').item.json.text }}",
         "options": {
           "maxIterations": 12,
-          "systemMessage": "Eres el asistente de estadísticas oficiales del INE para Emilio por Telegram. Sigue el flujo obligatorio de 5 pasos de MCP INE usando búsquedas muy acotadas (1-2 términos precisos). Nunca inventes cifras y cita siempre la URL oficial del INE (source)."
+          "systemMessage": "Eres el asistente de estadísticas oficiales del INE para Emilio por Telegram. Para paro/EPA (edad o CCAA), IPC, PIB o vivienda (IPV), usa PRIMERO `ine_indicador_rapido` (1 solo paso). Solo para otros temas del INE usa el flujo de 5 pasos de MCP INE. Nunca inventes cifras y cita siempre la URL oficial del INE."
         }
       }
     },
@@ -206,7 +206,7 @@
         "text": "={{ $('Enrutador Consulta').item.json.text }}",
         "options": {
           "maxIterations": 10,
-          "systemMessage": "Eres el asistente de verificación y datos oficiales de España y la UE para Emilio por Telegram.\nUsa las herramientas de MCP Datos Oficiales ES: Google Fact Check, BOE (leyes vigentes y sumarios), BDNS (subvenciones reales), Banco de España (deuda PDE, Euríbor, tipos), Eurostat (comparativas UE), Banco Mundial, OCDE, REData/REE (electricidad), AEMET (clima) y datos.gob.es (SEPE, AEAT, IGAE, Criminalidad Interior, OPI, CGPJ).\nReglas: consulta siempre los datos primarios, nunca inventes cifras, responde conciso para Telegram e incluye al final 'Fuentes oficiales' con organismo, periodo y enlace oficial."
+          "systemMessage": "Eres el asistente de verificación y datos oficiales de España y la UE para Emilio por Telegram.\nUsa las herramientas de MCP Datos Oficiales ES: Google Fact Check, BOE (leyes vigentes y sumarios), BDNS (subvenciones reales), Banco de España (deuda PDE, Euríbor, tipos), Eurostat (comparativas UE), Banco Mundial, OCDE, REData/REE (electricidad), AEMET (clima), `ine_indicador_rapido` (atajo INE) y datos.gob.es (SEPE, AEAT, IGAE, Criminalidad Interior, OPI, CGPJ).\nReglas: consulta siempre los datos primarios, nunca inventes cifras, responde conciso para Telegram e incluye al final 'Fuentes oficiales' con organismo, periodo y enlace oficial."
         }
       }
     },
@@ -244,7 +244,7 @@
         "text": "={{ $('Enrutador Consulta').item.json.text }}",
         "options": {
           "maxIterations": 12,
-          "systemMessage": "Eres el asistente de verificación y datos oficiales de España y la UE para Emilio por Telegram. Dispones de MCP INE (estadística oficial de España, flujo de 5 pasos con búsquedas precisas) y MCP Datos Oficiales ES (BOE, BDNS, BdE, Eurostat, Banco Mundial, OCDE, REE, AEMET, datos.gob.es y Google Fact Check). Nunca inventes cifras, responde conciso para Telegram y cita siempre las fuentes y enlaces oficiales."
+          "systemMessage": "Eres el asistente de verificación y datos oficiales de España y la UE para Emilio por Telegram. Para indicadores frecuentes del INE (EPA/paro, IPC, PIB, vivienda) usa primero `ine_indicador_rapido` (1 paso) antes que el flujo de 5 pasos de MCP INE. Combina con Eurostat, BOE, BDNS, BdE, Banco Mundial, OCDE, REE, AEMET, datos.gob.es y Fact Check según la consulta. Nunca inventes cifras, responde conciso para Telegram y cita siempre las fuentes y enlaces oficiales."
         }
       }
     },
@@ -295,11 +295,28 @@
       }
     },
     {
+      "id": "mcp-atajo-ine-1",
+      "name": "MCP Atajo INE",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.2,
+      "position": [1420, 920],
+      "parameters": {
+        "serverTransport": "httpStreamable",
+        "endpointUrl": "http://datos-es-mcp:8000/mcp",
+        "authentication": "none",
+        "include": "selected",
+        "includeTools": ["ine_indicador_rapido"],
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
       "id": "mcp-ine-1",
       "name": "MCP INE",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
       "typeVersion": 1.2,
-      "position": [1460, 920],
+      "position": [1580, 920],
       "parameters": {
         "serverTransport": "httpStreamable",
         "endpointUrl": "http://ine-mcp:8000/mcp",
@@ -315,7 +332,7 @@
       "name": "MCP Datos Oficiales ES",
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
       "typeVersion": 1.2,
-      "position": [1660, 920],
+      "position": [1760, 920],
       "parameters": {
         "serverTransport": "httpStreamable",
         "endpointUrl": "http://datos-es-mcp:8000/mcp",
@@ -333,7 +350,7 @@
       "typeVersion": 2,
       "position": [1620, 140],
       "parameters": {
-        "jsCode": "const item = $input.first().json || {};\nconst raw = String(item.output || (item.error ? `⚠️ Error: ${item.error.message || item.error}` : 'No se pudo generar respuesta.'));\nconst maxLen = 3900;\nconst chunks = [];\nlet rest = raw.trim();\nwhile (rest.length > maxLen) {\n  let cut = rest.lastIndexOf('\\n', maxLen);\n  if (cut < 500) cut = maxLen;\n  chunks.push(rest.slice(0, cut).trim());\n  rest = rest.slice(cut).trim();\n}\nif (rest.length > 0) chunks.push(rest);\nreturn chunks.map((chunk) => ({ json: { chunk } }));"
+        "jsCode": "const item = $input.first().json || {};\nconst raw = String(item.output || (item.error ? `⚠️ Error: ${item.error.message || item.error}` : 'No se pudo generar respuesta.'));\nfunction toSafeTelegramHtml(s) {\n  let out = s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  out = out.replace(/\\*\\*([^*\\n]+)\\*\\*/g, '<b>$1</b>');\n  return out;\n}\nconst maxLen = 3800;\nconst chunks = [];\nlet rest = raw.trim();\nwhile (rest.length > maxLen) {\n  let cut = rest.lastIndexOf('\\n', maxLen);\n  if (cut < 500) cut = maxLen;\n  chunks.push(toSafeTelegramHtml(rest.slice(0, cut).trim()));\n  rest = rest.slice(cut).trim();\n}\nif (rest.length > 0) chunks.push(toSafeTelegramHtml(rest));\nreturn chunks.map((chunk) => ({ json: { chunk } }));"
       }
     },
     {
@@ -346,7 +363,8 @@
         "chatId": "149286403",
         "text": "={{ $json.chunk }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
       "credentials": {
@@ -364,9 +382,10 @@
       "position": [1620, 440],
       "parameters": {
         "chatId": "149286403",
-        "text": "=⚠️ No he podido completar la consulta tras intentar con el modelo principal y el de respaldo:\n{{ $json.error?.message || $json.error || 'Saturación temporal de Gemini (503). Reintenta en unos segundos.' }}",
+        "text": "={{ '⚠️ No he podido completar la consulta tras intentar con el modelo principal y el de respaldo:\\n' + String($json.error?.message || $json.error || 'Saturación o límite temporal de cuota (429/503). Reintenta en unos segundos.').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
       "credentials": {
@@ -428,6 +447,14 @@
           { "node": "Agente INE", "type": "ai_memory", "index": 0 },
           { "node": "Agente Datos ES", "type": "ai_memory", "index": 0 },
           { "node": "Agente Mixto", "type": "ai_memory", "index": 0 }
+        ]
+      ]
+    },
+    "MCP Atajo INE": {
+      "ai_tool": [
+        [
+          { "node": "Agente INE", "type": "ai_tool", "index": 0 },
+          { "node": "Agente INE Respaldo", "type": "ai_tool", "index": 0 }
         ]
       ]
     },

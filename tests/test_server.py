@@ -7,6 +7,7 @@ import time
 from datos_es_mcp.cache import TTLCache
 from datos_es_mcp.tools.energia import decode_aemet_jwt_expiry
 from datos_es_mcp.tools.eurostat import flatten_jsonstat
+from datos_es_mcp.tools.ine_atajos import format_ine_period
 
 
 def test_ttl_cache_eviction_and_expiry():
@@ -44,3 +45,9 @@ def test_flatten_jsonstat():
     assert rows[0]["geo"] == "ES"
     assert rows[0]["time"] == "2024"
     assert rows[0]["value"] == 2.8
+
+
+def test_format_ine_period():
+    assert format_ine_period(2026, 21) == "T3 2026"
+    assert format_ine_period(2026, 11) == "Noviembre 2026"
+    assert format_ine_period(2025, 28) == "Anual 2025"
