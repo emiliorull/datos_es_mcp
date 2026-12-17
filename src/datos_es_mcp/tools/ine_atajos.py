@@ -59,6 +59,21 @@ INE_SHORTCUTS: dict[str, dict[str, str]] = {
         "titulo": "IPV — Índice de Precios de Vivienda por CCAA (general, nueva y segunda mano, trimestral)",
         "unidad": "Índice / %",
     },
+    "poblacion_extranjera": {
+        "table_id": "56934",
+        "titulo": "ECP — Población residente en España por nacionalidad (española/extranjera), sexo y edad",
+        "unidad": "Personas",
+    },
+    "migraciones_flujos": {
+        "table_id": "59011",
+        "titulo": "ECP — Flujos trimestrales de inmigración procedente del extranjero por nacionalidad",
+        "unidad": "Personas",
+    },
+    "saldo_migratorio": {
+        "table_id": "69758",
+        "titulo": "EMCR — Saldo migratorio exterior anual (inmigraciones menos emigraciones)",
+        "unidad": "Personas",
+    },
 }
 
 
@@ -102,6 +117,9 @@ async def ine_indicador_rapido(
     - 'ipc_grupos': IPC nacional por grupos ECOICOP (alimentos, vivienda, transporte...)
     - 'pib_trimestral': PIB trimestral de España (CNTR)
     - 'ipv_vivienda': Índice de Precios de Vivienda (general, nueva y segunda mano, nacional y por CCAA)
+    - 'poblacion_extranjera': Población residente total, española y extranjera en España (ECP)
+    - 'migraciones_flujos': Flujos trimestrales de inmigraciones procedentes del extranjero por nacionalidad (ECP)
+    - 'saldo_migratorio': Saldo migratorio exterior anual (EMCR)
 
     Parámetros:
     - `filtro_texto`: cláusulas separadas por coma (OR); palabras dentro de cada cláusula son AND.
