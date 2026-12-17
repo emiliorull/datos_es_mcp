@@ -60,8 +60,8 @@ INE_SHORTCUTS: dict[str, dict[str, str]] = {
         "unidad": "Índice / %",
     },
     "poblacion_extranjera": {
-        "table_id": "56934",
-        "titulo": "ECP — Población residente en España por nacionalidad (española/extranjera), sexo y edad",
+        "table_id": "59585",
+        "titulo": "ECP — Población residente en España por nacionalidad (Total / Española / Extranjera), sexo y edad",
         "unidad": "Personas",
     },
     "migraciones_flujos": {
@@ -169,7 +169,7 @@ async def ine_indicador_rapido(
             if len(rows) >= max_s:
                 break
 
-        return {
+        res_obj: dict[str, Any] = {
             "source": {
                 "organismo": "Instituto Nacional de Estadística (INE)",
                 "tabla_id": table_id,
@@ -183,5 +183,10 @@ async def ine_indicador_rapido(
             "total_series_devueltas": len(rows),
             "series": rows,
         }
+        if not rows and isinstance(raw_series, list) and raw_series:
+            res_obj["muestra_series_disponibles"] = [
+                str(s.get("Nombre") or "").strip() for s in raw_series[:6]
+            ]
+        return res_obj
     except Exception as exc:
         return format_http_error(f"INE Tabla {table_id}", exc)
