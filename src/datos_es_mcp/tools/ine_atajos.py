@@ -28,7 +28,7 @@ PERIOD_LABELS: dict[int, str] = {
     28: "Anual",
 }
 
-INE_SHORTCUTS: dict[str, dict[str, str]] = {
+INE_SHORTCUTS: dict[str, dict[str, Any]] = {
     "epa_paro_edad": {
         "table_id": "65219",
         "titulo": "EPA — Tasas de paro por sexo y grupo de edad (Total Nacional)",
@@ -64,6 +64,11 @@ INE_SHORTCUTS: dict[str, dict[str, str]] = {
         "titulo": "ECP — Población residente en España por nacionalidad (Total / Española / Extranjera), sexo y edad",
         "unidad": "Personas",
     },
+    "poblacion_provincias": {
+        "table_id": "56950",
+        "titulo": "ECP — Población residente por provincia y sexo (52 provincias + Total Nacional)",
+        "unidad": "Personas",
+    },
     "migraciones_flujos": {
         "table_id": "59011",
         "titulo": "ECP — Flujos trimestrales de inmigración procedente del extranjero por nacionalidad",
@@ -73,6 +78,12 @@ INE_SHORTCUTS: dict[str, dict[str, str]] = {
         "table_id": "69758",
         "titulo": "EMCR — Saldo migratorio exterior anual (inmigraciones menos emigraciones)",
         "unidad": "Personas",
+    },
+    "suicidios_provincias": {
+        "table_id": "9936",
+        "titulo": "Defunciones por suicidio y lesiones autoinfligidas por provincia y sexo (52 provincias + Total)",
+        "unidad": "Personas",
+        "tv": ["577:291398"],
     },
 }
 
@@ -105,10 +116,10 @@ def matches_series_filter(series_name: str, filtro_texto: str) -> bool:
 async def ine_indicador_rapido(
     indicador: str,
     filtro_texto: str = "",
-    ultimos_periodos: int = 4,
-    max_series: int = 20,
+    ultimos_periodos: int = 2,
+    max_series: int = 60,
 ) -> dict[str, Any]:
-    """Atajo oficial de 1 solo paso al INE para indicadores macro frecuentes (hasta 80 periodos históricos).
+    """Atajo oficial de 1 solo paso al INE para indicadores macro y provinciales (hasta 80 periodos históricos).
 
     Valores admitidos de `indicador`:
     - 'epa_paro_edad': Tasa de paro por sexo y grupo de edad (16-19, ..., 50-54, 55-59, 60-64, etc.)
@@ -118,14 +129,16 @@ async def ine_indicador_rapido(
     - 'pib_trimestral': PIB trimestral de España (CNTR)
     - 'ipv_vivienda': Índice de Precios de Vivienda (general, nueva y segunda mano, nacional y por CCAA)
     - 'poblacion_extranjera': Población residente total, española y extranjera en España (ECP)
+    - 'poblacion_provincias': Población residente por provincia y sexo (52 provincias + Total, ECP)
     - 'migraciones_flujos': Flujos trimestrales de inmigraciones procedentes del extranjero por nacionalidad (ECP)
     - 'saldo_migratorio': Saldo migratorio exterior anual (EMCR)
+    - 'suicidios_provincias': Defunciones por suicidio por provincia y sexo (52 provincias + Total)
 
     Parámetros:
     - `filtro_texto`: cláusulas separadas por coma (OR); palabras dentro de cada cláusula son AND.
-      Ej.: '50,55,60' o 'Nacional General, Nacional Vivienda nueva'.
-    - `ultimos_periodos`: número de periodos más recientes (1 a 80; ej. 64 trimestres ≈ 16 años 2011-2026).
-    - `max_series`: máximo de series devueltas (se acota automáticamente a 12 si ultimos_periodos > 12).
+      Ej.: '50,55,60', 'Nacional General', o 'Total' para obtener las 53 series (Total + 52 provincias) de ambos sexos.
+    - `ultimos_periodos`: número de periodos más recientes (1 a 80; para 52 provincias usar 1 o 2).
+    - `max_series`: máximo de series devueltas (hasta 60 si ultimos_periodos <= 4; hasta 15 si > 12).
     """
     key = indicador.strip().lower()
     spec = INE_SHORTCUTS.get(key)
@@ -137,20 +150,27 @@ async def ine_indicador_rapido(
         }
 
     nult = max(1, min(ultimos_periodos, 80))
-    series_cap = 12 if nult > 12 else 50
+    series_cap = 15 if nult > 12 else 60
     max_s = max(1, min(max_series, series_cap))
     table_id = spec["table_id"]
-    cache_key = f"ine_fast:{table_id}:{nult}"
+    tv_filters: list[str] = list(spec.get("tv") or [])
+    cache_key = f"ine_fast:{table_id}:{tv_filters}:{nult}"
 
     try:
         raw_series = CACHE.get(cache_key)
         api_url = f"{INE_DATA_BASE}/{table_id}?nult={nult}"
         if raw_series is None:
-            raw_series, api_url = await fetch_json(
-                f"{INE_DATA_BASE}/{table_id}",
-                params={"nult": nult},
-                timeout=25.0,
-            )
+            import httpx
+            from ..http_client import DEFAULT_HEADERS
+
+            qparams: list[tuple[str, str]] = [("nult", str(nult))]
+            for tv in tv_filters:
+                qparams.append(("tv", tv))
+            async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
+                resp = await client.get(f"{INE_DATA_BASE}/{table_id}", params=qparams, headers=DEFAULT_HEADERS)
+                resp.raise_for_status()
+                raw_series = resp.json()
+                api_url = str(resp.url)
             CACHE.set(cache_key, raw_series, ttl_seconds=1800)
 
         rows = []

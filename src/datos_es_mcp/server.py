@@ -5,6 +5,7 @@ from starlette.responses import JSONResponse
 from mcp.server.mcpserver import MCPServer
 
 from .config import HTTP_HOST, HTTP_PORT_RAW, MCP_TRANSPORT, SERVER_INSTRUCTIONS
+from .tools.actualidad import actualidad_buscar
 from .tools.bde import bde_series
 from .tools.bdns import bdns_buscar_concesiones, bdns_buscar_convocatorias
 from .tools.boe import boe_buscar_legislacion, boe_obtener_ley, boe_sumario
@@ -19,6 +20,7 @@ mcp = MCPServer("datos_es_mcp", instructions=SERVER_INSTRUCTIONS)
 
 # Register read-only tools across all official data domains
 mcp.add_tool(factcheck_search, description="Busca verificaciones previas (Maldita, Newtral, EFE Verifica, Verificat) en Google Fact Check Tools API.")
+mcp.add_tool(actualidad_buscar, description="Busca actualidad reciente en España (Google News España RSS + Wikipedia ES) para verificar hechos recientes de 2025-2026 (elecciones, resultados, leyes recientes, noticias) fuera del cutoff del modelo.")
 mcp.add_tool(boe_buscar_legislacion, description="Busca leyes, reales decretos y normativa consolidada vigente en el BOE.")
 mcp.add_tool(boe_obtener_ley, description="Obtiene metadatos y texto consolidado vigente de una ley del BOE por su identificador (ej. BOE-A-2015-10566).")
 mcp.add_tool(boe_sumario, description="Obtiene el sumario diario del BOE para una fecha YYYYMMDD.")
@@ -34,7 +36,7 @@ mcp.add_tool(aemet_climatologia, description="Consulta registros climatológicos
 mcp.add_tool(check_aemet_key_status, name="aemet_estado_clave", description="Comprueba si la API Key de AEMET está operativa y cuántos días faltan para su caducidad.")
 mcp.add_tool(datosgob_buscar, description="Busca datasets oficiales en datos.gob.es (SEPE, AEAT, IGAE, Criminalidad Interior, OPI, CGPJ, CCAA y ayuntamientos).")
 mcp.add_tool(datosgob_leer_recurso, description="Descarga y previsualiza/filtra de forma segura un recurso CSV o JSON oficial obtenido en datos.gob.es.")
-mcp.add_tool(ine_indicador_rapido, description="Atajo oficial de 1 solo paso a las tablas más consultadas del INE: epa_paro_edad, epa_paro_ccaa, ipc_general, ipc_grupos, pib_trimestral, ipv_vivienda, poblacion_extranjera, migraciones_flujos y saldo_migratorio.")
+mcp.add_tool(ine_indicador_rapido, description="Atajo oficial de 1 solo paso a tablas clave del INE (hasta 60 series y 80 periodos): epa_paro_edad, epa_paro_ccaa, ipc_general, ipc_grupos, pib_trimestral, ipv_vivienda, poblacion_extranjera, poblacion_provincias, migraciones_flujos, saldo_migratorio y suicidios_provincias.")
 
 
 @mcp.custom_route("/health", methods=["GET"])
